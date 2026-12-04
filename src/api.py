@@ -25,7 +25,7 @@ from pydantic import BaseModel, Field
 
 from src.generate import DEFAULT_K, DEFAULT_MODEL, OLLAMA_BASE_URL, answer, build_messages, source_label, stream_ollama
 from src.hybrid_retrieval import RerankedRetriever, build_hybrid, make_reranker
-from src.retrieval import Retriever, build_retriever, default_bm25
+from src.retrieval import Hit, Retriever, build_retriever, default_bm25
 from src.settings import settings
 
 MODEL = DEFAULT_MODEL
@@ -67,10 +67,35 @@ class Health(BaseModel):
 state: dict = {}
 
 
+def build_sources(hits: list[Hit]) -> list[Source]:
+    """Собирает источники в порядке их передачи языковой модели.
+
+    Args:
+        hits: найденные фрагменты регламента.
+
+    Returns:
+        Источники с номерами, начиная с единицы.
+    """
+    return [
+        Source(number=number, chunk_id=hit.chunk_id, label=source_label(hit), text=hit.chunk["text"])
+        for number, hit in enumerate(hits, start=1)
+    ]
+
+
 class CancellableStream(StreamingResponse):
     """Закрывает генератор при отключении клиента, даже между токенами."""
 
     async def __call__(self, scope, receive, send):
+        """Передаёт поток ASGI-клиенту и обрабатывает отключение.
+
+        Args:
+            scope: описание ASGI-соединения.
+            receive: асинхронный обработчик входящих ASGI-событий.
+            send: асинхронный обработчик исходящих ASGI-событий.
+
+        Returns:
+            None.
+        """
         async with aclosing(self.body_iterator):
             stream = asyncio.create_task(self.stream_response(send))
             disconnect = asyncio.create_task(self.listen_for_disconnect(receive))
@@ -85,6 +110,14 @@ class CancellableStream(StreamingResponse):
 
 
 def configured_retriever() -> Retriever:
+    """Создаёт поиск с параметрами активного профиля.
+
+    Args:
+        Нет аргументов.
+
+    Returns:
+        Поисковый объект с настройками активного профиля.
+    """
     config = settings.retrieval
     if config.method in ("rrf", "weighted"):
         return build_hybrid(config.method, config.encoder, config.alpha, config.rrf_k, config.rerank,
@@ -100,6 +133,14 @@ def configured_retriever() -> Retriever:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    """Инициализирует общие ресурсы API и освобождает их после работы.
+
+    Args:
+        app: экземпляр FastAPI, управляющий жизненным циклом сервиса.
+
+    Returns:
+        Асинхронный контекстный менеджер жизненного цикла приложения.
+    """
     state["retriever"] = configured_retriever()
     state["lock"] = asyncio.Lock()
     yield
@@ -113,9 +154,16 @@ app = FastAPI(
 )
 
 
-@app.get("/health", response_model=Health)
+@app.get("/health", response_model=Health, description="Проверяет, доступна ли Ollama и скачана ли модель.")
 def health() -> Health:
-    """Проверяет, доступна ли Ollama и скачана ли модель."""
+    """Проверяет, доступна ли Ollama и скачана ли модель.
+
+    Args:
+        Нет аргументов.
+
+    Returns:
+        Состояние доступности Ollama и установленной модели.
+    """
     try:
         response = requests.get(f"{OLLAMA_BASE_URL}/api/tags", timeout=5)
         response.raise_for_status()
@@ -126,9 +174,20 @@ def health() -> Health:
     return Health(ollama=True, model=MODEL, model_ready=ready)
 
 
-@app.post("/ask", response_model=Reply)
+@app.post(
+    "/ask",
+    response_model=Reply,
+    description="Находит фрагменты регламента и возвращает ответ модели со ссылками на них.",
+)
 async def ask(query: Question) -> Reply:
-    """Находит фрагменты регламента и возвращает ответ модели со ссылками на них."""
+    """Находит фрагменты регламента и возвращает ответ модели со ссылками на них.
+
+    Args:
+        query: запрос с вопросом и числом фрагментов.
+
+    Returns:
+        Ответ модели с источниками, именем модели и временем генерации.
+    """
     num_ctx = settings.ollama.large_num_ctx if query.k > DEFAULT_K else settings.ollama.num_ctx
     async with state["lock"]:
         try:
@@ -137,19 +196,31 @@ async def ask(query: Question) -> Reply:
             raise HTTPException(503, f"Сервер Ollama недоступен по адресу {OLLAMA_BASE_URL}") from error
         except requests.RequestException as error:
             raise HTTPException(502, f"Ошибка Ollama: {error}") from error
-    sources = [
-        Source(number=i, chunk_id=hit.chunk_id, label=source_label(hit), text=hit.chunk["text"])
-        for i, hit in enumerate(result.sources, start=1)
-    ]
+    sources = build_sources(result.sources)
     return Reply(answer=result.text, sources=sources, model=result.model, seconds=round(result.seconds, 1))
 
 
-@app.post("/ask/stream")
+@app.post("/ask/stream", description="Отдает ответ в формате событий NDJSON, который ожидает app/chat.py.")
 def ask_stream(query: Question):
-    """Отдает ответ в формате событий NDJSON, который ожидает app/chat.py."""
+    """Отдает ответ в формате событий NDJSON, который ожидает app/chat.py.
+
+    Args:
+        query: запрос с вопросом и числом фрагментов.
+
+    Returns:
+        Потоковый HTTP-ответ с событиями NDJSON.
+    """
     num_ctx = settings.ollama.large_num_ctx if query.k > DEFAULT_K else settings.ollama.num_ctx
 
     async def event_generator():
+        """Формирует события источников, токенов, завершения и ошибок.
+
+        Args:
+            Нет аргументов.
+
+        Returns:
+            Асинхронный итератор строк событий NDJSON.
+        """
         try:
             async with state["lock"]:
                 start = time.perf_counter()
@@ -161,10 +232,7 @@ def ask_stream(query: Question):
                     await asyncio.gather(search, return_exceptions=True)
                     raise
                 retrieval_seconds = time.perf_counter() - start
-                sources = [
-                    Source(number=i, chunk_id=hit.chunk_id, label=source_label(hit), text=hit.chunk["text"]).model_dump()
-                    for i, hit in enumerate(hits, start=1)
-                ]
+                sources = [source.model_dump() for source in build_sources(hits)]
                 yield json.dumps({"type": "sources", "sources": sources,
                                   "retrieval_seconds": round(retrieval_seconds, 2)}, ensure_ascii=False) + "\n"
                 start = time.perf_counter()
