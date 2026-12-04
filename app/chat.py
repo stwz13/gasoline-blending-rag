@@ -42,7 +42,14 @@ EXAMPLES = [
 
 
 def check_service() -> str:
-    """Возвращает строку состояния RAG-сервиса и модели."""
+    """Возвращает строку состояния RAG-сервиса и модели.
+
+    Args:
+        Нет аргументов.
+
+    Returns:
+        Текст состояния сервиса и модели для интерфейса.
+    """
     try:
         status = requests.get(f"{API_URL}/health", timeout=10).json()
     except requests.RequestException:
@@ -55,7 +62,14 @@ def check_service() -> str:
 
 
 def format_sources(sources: list[dict]) -> str:
-    """Оформляет фрагменты-источники в Markdown."""
+    """Оформляет фрагменты-источники в Markdown.
+
+    Args:
+        sources: источники с номерами, подписями и текстами.
+
+    Returns:
+        Markdown с подписями и текстами источников.
+    """
     if not sources:
         return NO_SOURCES
     parts = []
@@ -67,7 +81,14 @@ def format_sources(sources: list[dict]) -> str:
 
 
 def message_text(message: dict) -> str:
-    """Достаёт текст сообщения чата: Gradio хранит его строкой или списком частей."""
+    """Достаёт текст сообщения чата: Gradio хранит его строкой или списком частей.
+
+    Args:
+        message: сообщение Gradio со строкой или частями содержимого.
+
+    Returns:
+        Текст сообщения, объединённый из доступных частей.
+    """
     content = message["content"]
     if isinstance(content, str):
         return content
@@ -82,7 +103,16 @@ class Generation:
 
 
 async def add_question(question: str, history: list[dict], generation: Generation | None):
-    """Сразу показывает вопрос в чате, пока модель готовит ответ."""
+    """Сразу показывает вопрос в чате, пока модель готовит ответ.
+
+    Args:
+        question: вопрос пользователя.
+        history: история сообщений чата.
+        generation: состояние текущей генерации или None.
+
+    Returns:
+        Обновления поля ввода, истории, состояния генерации и кнопки остановки.
+    """
     if generation is not None or not question.strip():
         return gr.skip(), gr.skip(), gr.skip(), gr.skip()
     history = history + [{"role": "user", "content": question.strip()}]
@@ -90,11 +120,27 @@ async def add_question(question: str, history: list[dict], generation: Generatio
 
 
 async def stop_answer(generation: Generation | None):
+    """Сигнализирует о необходимости остановить генерацию.
+
+    Args:
+        generation: состояние текущей генерации или None.
+
+    Returns:
+        None.
+    """
     if generation is not None:
         generation.stop.set()
 
 
 async def clear_chat(generation: Generation | None):
+    """Очищает чат или запрашивает очистку после остановки генерации.
+
+    Args:
+        generation: состояние текущей генерации или None.
+
+    Returns:
+        Обновления истории и панели источников.
+    """
     if generation is not None:
         generation.clear = True
         generation.stop.set()
@@ -103,6 +149,14 @@ async def clear_chat(generation: Generation | None):
 
 
 async def answer_events(question: str) -> AsyncIterator[dict]:
+    """Читает события ответа RAG-сервиса из потока NDJSON.
+
+    Args:
+        question: вопрос пользователя.
+
+    Returns:
+        Асинхронный итератор событий API в виде словарей.
+    """
     async with httpx.AsyncClient(timeout=settings.chat.timeout) as client:
         async with client.stream("POST", f"{API_URL}/ask/stream", json={"question": question}) as response:
             if not response.is_success:
@@ -119,7 +173,15 @@ async def answer_events(question: str) -> AsyncIterator[dict]:
 
 
 async def get_answer(history: list[dict], generation: Generation | None) -> AsyncIterator[tuple]:
-    """Показывает ответ и обновляет многоточие между событиями API."""
+    """Показывает ответ и обновляет многоточие между событиями API.
+
+    Args:
+        history: история сообщений чата.
+        generation: состояние текущей генерации или None.
+
+    Returns:
+        Асинхронный итератор обновлений чата, источников, состояния и кнопок.
+    """
     if generation is None or generation.started or not history or history[-1]["role"] != "user":
         return
     generation.started = True
@@ -132,6 +194,14 @@ async def get_answer(history: list[dict], generation: Generation | None) -> Asyn
     start = loop.time()
 
     def render(content: str):
+        """Добавляет текущее сообщение помощника к истории.
+
+        Args:
+            content: текст сообщения помощника.
+
+        Returns:
+            История с добавленным сообщением помощника.
+        """
         return history + [{"role": "assistant", "content": content}]
 
     events = answer_events(question)
@@ -177,7 +247,14 @@ async def get_answer(history: list[dict], generation: Generation | None) -> Asyn
 
 
 def build_ui() -> gr.Blocks:
-    """Собирает интерфейс: чат слева, источники и настройки справа."""
+    """Собирает интерфейс: чат слева, источники и настройки справа.
+
+    Args:
+        Нет аргументов.
+
+    Returns:
+        Интерфейс Gradio с обработчиками вопросов, остановки и очистки.
+    """
     with gr.Blocks(title="Чат по регламенту АССБ") as demo:
         gr.Markdown("# Чат по регламенту АССБ\n"
                     "Ответы по технологическому регламенту станции смешения бензинов. Модель отвечает только "
@@ -206,6 +283,14 @@ def build_ui() -> gr.Blocks:
 
 
 def main() -> None:
+    """Читает аргументы командной строки и запускает интерфейс Gradio.
+
+    Args:
+        Нет аргументов.
+
+    Returns:
+        None.
+    """
     parser = argparse.ArgumentParser(description="Веб-интерфейс чата по регламенту АССБ")
     parser.add_argument("--host", default=settings.chat.host, help="адрес, на котором слушает интерфейс")
     parser.add_argument("--port", type=int, default=settings.chat.port)
