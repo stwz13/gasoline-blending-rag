@@ -91,7 +91,8 @@ class HybridRetriever(Retriever):
 
     def __init__(self, sparse: Retriever, dense: Retriever, method: str = "rrf",
                  alpha: float = DEFAULT_ALPHA, rrf_k: int = RRF_K):
-        """
+        """Инициализирует поисковый объект.
+
         Args:
             sparse: поиск по словам.
             dense: векторный поиск.
@@ -101,6 +102,9 @@ class HybridRetriever(Retriever):
 
         Raises:
             ValueError: неизвестный метод.
+
+        Returns:
+            None.
         """
         if method not in ("rrf", "weighted"):
             raise ValueError(f"Неизвестный метод гибрида: {method}")
@@ -113,6 +117,14 @@ class HybridRetriever(Retriever):
         self.name = f"hybrid-{method}"
 
     def scores(self, query: str) -> np.ndarray:
+        """Вычисляет оценки релевантности всех фрагментов запросу.
+
+        Args:
+            query: запрос с вопросом и числом фрагментов.
+
+        Returns:
+            Массив оценок всех фрагментов в порядке корпуса.
+        """
         return fuse(self.sparse.scores(query), self.dense.scores(query), self.method, self.alpha, self.rrf_k)
 
 
@@ -126,12 +138,16 @@ class RerankedRetriever(Retriever):
 
     def __init__(self, base: Retriever, model: CrossEncoder, depth: int = RERANK_DEPTH,
                  cache: dict | None = None):
-        """
+        """Инициализирует поисковый объект.
+
         Args:
             base: поиск, отбирающий кандидатов.
             model: кросс-энкодер с методом predict для списка пар (запрос, текст).
             depth: число кандидатов для переранжирования.
             cache: общий словарь оценок пар (запрос, номер чанка), чтобы не считать их повторно.
+
+        Returns:
+            None.
         """
         super().__init__(base.chunks, base.expander)
         self.base = base
@@ -141,6 +157,14 @@ class RerankedRetriever(Retriever):
         self.name = f"{base.name}-rerank"
 
     def scores(self, query: str) -> np.ndarray:
+        """Вычисляет оценки релевантности всех фрагментов запросу.
+
+        Args:
+            query: запрос с вопросом и числом фрагментов.
+
+        Returns:
+            Массив оценок всех фрагментов в порядке корпуса.
+        """
         base_scores = self.base.scores(query)
         candidates = np.argsort(-base_scores, kind="stable")[: self.depth]
         missing = [i for i in candidates if (query, i) not in self.cache]
@@ -194,6 +218,14 @@ def build_hybrid(method: str = "rrf", encoder_name: str = "e5", alpha: float = D
 
 
 def main() -> None:
+    """Выполняет гибридный поиск с параметрами командной строки.
+
+    Args:
+        Нет аргументов.
+
+    Returns:
+        None.
+    """
     parser = argparse.ArgumentParser(description="Гибридный поиск по корпусу АССБ")
     parser.add_argument("query")
     parser.add_argument("-k", type=int, default=5)

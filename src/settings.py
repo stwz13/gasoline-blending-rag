@@ -25,6 +25,14 @@ class RetrievalSettings(ConfigSection):
 
     @model_validator(mode="after")
     def validate_depth(self):
+        """Проверяет допустимое число возвращаемых фрагментов.
+
+        Args:
+            Нет аргументов.
+
+        Returns:
+            Текущий экземпляр настроек после проверки.
+        """
         if self.default_k > self.max_k:
             raise ValueError("default_k должен быть не больше max_k")
         return self
@@ -62,6 +70,14 @@ class Settings(ConfigSection):
 
 
 def load_settings() -> Settings:
+    """Читает TOML, применяет профиль и переменные окружения.
+
+    Args:
+        Нет аргументов.
+
+    Returns:
+        Проверенные настройки приложения.
+    """
     path = Path(os.environ.get("RAG_CONFIG", Path(__file__).resolve().parent.parent / "config.toml"))
     with path.open("rb") as file:
         data = tomllib.load(file)

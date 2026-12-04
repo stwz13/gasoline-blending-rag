@@ -122,11 +122,35 @@ def ask_ollama(messages: list[dict], model: str = DEFAULT_MODEL, num_ctx: int = 
 
 def ollama_request(messages: list[dict], model: str, num_ctx: int, url: str,
                    timeout: float, *, stream: bool) -> requests.Response:
+    """Отправляет запрос к Ollama с настройками генерации.
+
+    Args:
+        messages: сообщения с инструкцией, контекстом и вопросом.
+        model: имя модели в Ollama.
+        num_ctx: размер контекстного окна в токенах.
+        url: адрес метода Ollama API.
+        timeout: максимальное время ожидания ответа в секундах.
+        stream: признак потоковой передачи ответа.
+
+    Returns:
+        HTTP-ответ; вызывающая сторона отвечает за его закрытие.
+    """
     payload = ollama_payload(messages, model, num_ctx, stream=stream)
     return requests.post(url, timeout=timeout, stream=stream, json=payload)
 
 
 def ollama_payload(messages: list[dict], model: str, num_ctx: int, *, stream: bool) -> dict:
+    """Собирает тело запроса к Ollama из сообщений и настроек.
+
+    Args:
+        messages: сообщения с инструкцией, контекстом и вопросом.
+        model: имя модели в Ollama.
+        num_ctx: размер контекстного окна в токенах.
+        stream: признак потоковой передачи ответа.
+
+    Returns:
+        Словарь параметров для JSON-тела запроса.
+    """
     payload = {
         "model": model,
         "messages": messages,
@@ -144,6 +168,18 @@ def ollama_payload(messages: list[dict], model: str, num_ctx: int, *, stream: bo
 
 async def stream_ollama(messages: list[dict], model: str, num_ctx: int,
                         url: str = OLLAMA_URL, timeout: float = settings.ollama.timeout) -> AsyncIterator[str]:
+    """Читает токены ответа Ollama и закрывает соединение при отмене.
+
+    Args:
+        messages: сообщения с инструкцией, контекстом и вопросом.
+        model: имя модели в Ollama.
+        num_ctx: размер контекстного окна в токенах.
+        url: адрес метода Ollama API.
+        timeout: максимальное время ожидания ответа в секундах.
+
+    Returns:
+        Асинхронный итератор непустых частей ответа модели.
+    """
     payload = ollama_payload(messages, model, num_ctx, stream=True)
     async with httpx.AsyncClient(timeout=timeout) as client:
         async with client.stream("POST", url, json=payload) as response:
@@ -183,6 +219,14 @@ def answer(question: str, retriever: Retriever, model: str = DEFAULT_MODEL, k: i
 
 
 def main() -> None:
+    """Генерирует ответ на вопрос из командной строки.
+
+    Args:
+        Нет аргументов.
+
+    Returns:
+        None.
+    """
     parser = argparse.ArgumentParser(description="Ответ на вопрос по регламенту АССБ")
     parser.add_argument("question")
     parser.add_argument("--model", default=DEFAULT_MODEL, help="имя модели в Ollama")

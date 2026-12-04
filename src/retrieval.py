@@ -39,6 +39,9 @@ def load_stopwords() -> set[str]:
 
     Returns:
         Стоп-слова в нижнем регистре, «ё» заменена на «е».
+
+    Args:
+        Нет аргументов.
     """
     try:
         words = stopwords.words("russian")
@@ -120,9 +123,13 @@ class AbbreviationExpander:
     """Дописывает к запросу полные формы сокращений из глоссария."""
 
     def __init__(self, glossary: dict[str, str]):
-        """
+        """Инициализирует поисковый объект.
+
         Args:
             glossary: словарь «сокращение → полная форма».
+
+        Returns:
+            None.
         """
         self.glossary = glossary
         keys = sorted(glossary, key=len, reverse=True)
@@ -253,10 +260,14 @@ class Retriever:
     name = "base"
 
     def __init__(self, chunks: list[dict], expander: AbbreviationExpander | None = None):
-        """
+        """Инициализирует поисковый объект.
+
         Args:
             chunks: чанки корпуса.
             expander: раскрытие сокращений; без него запросы не расширяются.
+
+        Returns:
+            None.
         """
         self.chunks = chunks
         self.expander = expander
@@ -296,19 +307,31 @@ class BM25Retriever(Retriever):
 
     def __init__(self, chunks: list[dict], expander: AbbreviationExpander | None = None,
                  field: str = "text", k1: float = 1.5, b: float = 0.75):
-        """
+        """Инициализирует поисковый объект.
+
         Args:
             chunks: чанки корпуса.
             expander: раскрытие сокращений.
             field: поле чанка, по которому строится индекс.
             k1: насыщение частоты термина.
             b: нормализация по длине чанка.
+
+        Returns:
+            None.
         """
         super().__init__(chunks, expander)
         self.field = field
         self.bm25 = BM25Okapi([tokenize(c[field]) for c in chunks], k1=k1, b=b)
 
     def scores(self, query: str) -> np.ndarray:
+        """Вычисляет оценки релевантности всех фрагментов запросу.
+
+        Args:
+            query: запрос с вопросом и числом фрагментов.
+
+        Returns:
+            Массив оценок всех фрагментов в порядке корпуса.
+        """
         return np.asarray(self.bm25.get_scores(tokenize(query)), dtype=float)
 
 
@@ -316,9 +339,13 @@ class TransformerEncoder:
     """Нейросетевой энкодер sentence-transformers."""
 
     def __init__(self, model_name: str):
-        """
+        """Инициализирует поисковый объект.
+
         Args:
             model_name: имя модели на HuggingFace.
+
+        Returns:
+            None.
         """
         from sentence_transformers import SentenceTransformer
 
@@ -363,13 +390,17 @@ class DenseRetriever(Retriever):
     def __init__(self, chunks: list[dict], encoder: TransformerEncoder,
                  expander: AbbreviationExpander | None = None, field: str = "embed_text",
                  index: faiss.Index | None = None):
-        """
+        """Инициализирует поисковый объект.
+
         Args:
             chunks: чанки корпуса.
             encoder: энкодер текстов.
             expander: раскрытие сокращений.
             field: поле чанка для кодирования.
             index: готовый индекс; если не задан, строится заново.
+
+        Returns:
+            None.
         """
         super().__init__(chunks, expander)
         self.encoder = encoder
@@ -381,6 +412,14 @@ class DenseRetriever(Retriever):
         self.index = index
 
     def scores(self, query: str) -> np.ndarray:
+        """Вычисляет оценки релевантности всех фрагментов запросу.
+
+        Args:
+            query: запрос с вопросом и числом фрагментов.
+
+        Returns:
+            Массив оценок всех фрагментов в порядке корпуса.
+        """
         query_vector = self.encoder.encode([query], "query")
         similarities, ids = self.index.search(query_vector, len(self.chunks))
         scores = np.full(len(self.chunks), -1.0)
@@ -466,6 +505,9 @@ def default_bm25(field: str = "text") -> BM25Retriever:
 
     Returns:
         BM25 с раскрытием сокращений.
+
+    Args:
+        field: поле чанка для построения индекса BM25.
     """
     chunks = load_chunks()
     return BM25Retriever(chunks, AbbreviationExpander(load_glossary(chunks)), field=field)
@@ -508,6 +550,9 @@ def print_hits(hits: list[Hit]) -> None:
 
     Args:
         hits: результаты поиска.
+
+    Returns:
+        None. Выводит найденные фрагменты в консоль.
     """
     for hit in hits:
         chunk = hit.chunk
@@ -518,6 +563,14 @@ def print_hits(hits: list[Hit]) -> None:
 
 
 def main() -> None:
+    """Выполняет команду построения индекса или поиска фрагментов.
+
+    Args:
+        Нет аргументов.
+
+    Returns:
+        None.
+    """
     parser = argparse.ArgumentParser(description="Поиск по корпусу АССБ")
     commands = parser.add_subparsers(dest="command", required=True)
 

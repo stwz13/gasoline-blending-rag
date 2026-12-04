@@ -100,6 +100,14 @@ class Block:
 
     @property
     def text(self) -> str:
+        """Возвращает текст блока без пробелов по краям.
+
+        Args:
+            Нет аргументов.
+
+        Returns:
+            Текст, составленный из строк блока.
+        """
         return "\n".join(self.lines).strip()
 
 
@@ -133,6 +141,14 @@ def split_blocks(body: str) -> list[Block]:
     pending_marker: dict = {}
 
     def close() -> None:
+        """Завершает текущий блок и добавляет его в список блоков.
+
+        Args:
+            Нет аргументов.
+
+        Returns:
+            None.
+        """
         nonlocal current
         if current and "".join(current.lines).strip():
             while current.lines and not current.lines[-1].strip():
@@ -141,6 +157,15 @@ def split_blocks(body: str) -> list[Block]:
         current = None
 
     def open_block(kind: str, marker: dict) -> Block:
+        """Создаёт блок с текущим путём заголовков.
+
+        Args:
+            kind: тип создаваемого блока.
+            marker: метаданные из разметки блока.
+
+        Returns:
+            Новый блок с текущими заголовками и переданными метаданными.
+        """
         return Block(kind=kind, lines=[], marker=marker, heading_path=tuple(path))
 
     for line in body.splitlines():
@@ -524,6 +549,9 @@ def save_jsonl(chunks: list[Chunk], path: Path) -> None:
     Args:
         chunks: чанки.
         path: путь к файлу.
+
+    Returns:
+        None. Записывает чанки в файл, по одному JSON-объекту на строку.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8") as f:
@@ -555,6 +583,14 @@ def stats(chunks: list[Chunk]) -> dict:
 
 
 def main() -> None:
+    """Нарезает корпус с параметрами командной строки и сохраняет JSONL.
+
+    Args:
+        Нет аргументов.
+
+    Returns:
+        None.
+    """
     parser = argparse.ArgumentParser(description="Нарезка корпуса АССБ на чанки")
     parser.add_argument("--corpus", type=Path, default=CORPUS_DIR)
     parser.add_argument("--out", type=Path, default=OUTPUT_DIR / "chunks.jsonl")

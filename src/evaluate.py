@@ -240,6 +240,15 @@ def markdown_table(results: dict[str, dict], n_queries: int, n_traps: int) -> st
     best_mrr = max(r["mrr"] for r in results.values())
 
     def cell(value: float, best: float) -> str:
+        """Форматирует метрику и выделяет лучшее значение жирным.
+
+        Args:
+            value: значение метрики.
+            best: лучшее значение для сравнения.
+
+        Returns:
+            Строка значения с точностью до трёх знаков.
+        """
         return f"**{value:.3f}**" if abs(value - best) < 1e-9 else f"{value:.3f}"
 
     lines = [
@@ -266,6 +275,14 @@ def markdown_table(results: dict[str, dict], n_queries: int, n_traps: int) -> st
 
 
 def main() -> None:
+    """Вычисляет метрики методов поиска и сохраняет отчёты.
+
+    Args:
+        Нет аргументов.
+
+    Returns:
+        None.
+    """
     parser = argparse.ArgumentParser(description="Сравнение BM25, векторного и гибридного поиска")
     parser.add_argument("--encoders", nargs="*", default=["e5"], help="без значений — только BM25")
     parser.add_argument("--alpha", type=float, default=DEFAULT_ALPHA)

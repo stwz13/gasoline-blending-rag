@@ -94,6 +94,15 @@ def markdown_table(results: dict[tuple[int, int], dict[str, dict]], n_queries: i
     }
 
     def cell(value: float, top: float) -> str:
+        """Форматирует метрику и выделяет лучшее значение жирным.
+
+        Args:
+            value: значение метрики.
+            top: лучшее значение для сравнения.
+
+        Returns:
+            Строка значения с точностью до трёх знаков.
+        """
         return f"**{value:.3f}**" if abs(value - top) < 1e-9 else f"{value:.3f}"
 
     lines = [
@@ -109,6 +118,14 @@ def markdown_table(results: dict[tuple[int, int], dict[str, dict]], n_queries: i
 
 
 def main() -> None:
+    """Сравнивает варианты нарезки и сохраняет отчёт.
+
+    Args:
+        Нет аргументов.
+
+    Returns:
+        None.
+    """
     parser = argparse.ArgumentParser(description="Сравнение вариантов нарезки по качеству поиска")
     parser.add_argument("--corpus", type=Path, default=CORPUS_DIR)
     parser.add_argument("--out", type=Path, default=RESULTS_PATH)
